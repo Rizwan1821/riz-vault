@@ -15,21 +15,50 @@ import {
   attempt,
   download,
 } from "./client.js";
-let query = "",
-  current = null;
+let query = "", current = null;
+let documentRequest = 0;
+const sourceLines = (content) => content.split(/\r\n|[\n\r\v\f\u001c-\u001e\u0085\u2028\u2029]/);
+
 async function view(id) {
-  current = id;
-  const d = await api("detail", { id });
+  const request = ++documentRequest;
   const panel = $("detail");
+  const d = await api("detail", { id });
+  if (request !== documentRequest || !panel?.isConnected) return;
+  current = id;
   const run = (op, body = {}) => api(op, { id, ...body });
   const cites = el("div", {});
   const share = el("div", {});
+  const lines = d.content ? sourceLines(d.content) : [];
+  if (lines.at(-1) === "") lines.pop();
+  const pageSize = 100;
+  let startLine = 0;
+  const source = el("ol", { class: "source", "aria-label": "Numbered source text" });
+  const position = el("span", { role: "status" });
+  const previous = button("Previous source lines", () => showSource(startLine - pageSize));
+  const next = button("Next source lines", () => showSource(startLine + pageSize));
+  function showSource(offset) {
+    startLine = offset;
+    const endLine = Math.min(offset + pageSize, lines.length);
+    source.replaceChildren(...lines.slice(offset, endLine).map((line, index) => {
+      const number = offset + index + 1;
+      return el("li", {},
+        el("div", { id: "source-line-" + number, tabindex: "-1" },
+          el("span", { class: "line-number" }, String(number)),
+          el("span", {}, line)));
+    }));
+    source.scrollTop = 0;
+    position.textContent = "Lines " + (offset + 1) + "–" + endLine + " of " + lines.length;
+    previous.hidden = offset === 0;
+    next.hidden = endLine === lines.length;
+  }
+  if (lines.length) showSource(0);
   panel.replaceChildren(
     section(
       d.name,
       el("span", { class: "tag" }, d.category),
       el("p", { class: "muted" }, d.method),
-      el("pre", {}, d.content || "No transcript available."),
+      lines.length ? source : empty("No transcript available."),
+      lines.length > pageSize ? el("div", { class: "source-controls" }, previous, position, next) : null,
       form(
         "Find source lines",
         [
@@ -43,7 +72,15 @@ async function view(id) {
           cites.replaceChildren(
             ...(result.lines.length
               ? result.lines.map((x) =>
-                  el("p", {}, el("b", {}, "Line " + x.line + " · "), x.quote),
+                  el("p", {}, button("Go to line " + x.line, () => {
+                    const offset = Math.floor((x.line - 1) / pageSize) * pageSize;
+                    if (offset !== startLine) showSource(offset);
+                    const line = source.querySelector("#source-line-" + x.line);
+                    if (line) {
+                      line.focus({ preventScroll: true });
+                      line.scrollIntoView({ block: "center" });
+                    }
+                  }), " " + x.quote),
                 )
               : [empty("No matching line in this document.")]),
           );
@@ -148,7 +185,9 @@ async function view(id) {
   );
 }
 async function refresh() {
+  const request = ++documentRequest;
   const s = await api("state", { query });
+  if (request !== documentRequest) return;
   $("role").textContent = s.role;
   if (s.role === "reader") {
     const result = el("div", {});
@@ -236,7 +275,9 @@ async function refresh() {
   );
   const detail = el("div", { id: "detail" });
   $("app").replaceChildren(
-    el("div", { class: "grid" }, el("div", {}, list, uploader), detail),
+    el("div", { class: "library" },
+      el("aside", { class: "library-index", "aria-label": "Document index" }, list, uploader),
+      el("article", { class: "reading-room", "aria-label": "Document reader" }, detail)),
   );
   if (s.docs.length)
     await view(s.docs.some((d) => d.id === current) ? current : s.docs[0].id);

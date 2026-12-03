@@ -9,3 +9,7 @@ The browser sends JSON to the loopback server. The server checks the session and
 ## Engineering trade-off
 
 TXT works with Python and the locked crypto dependency. Text PDFs use Poppler `pdftotext` if installed, for the first 30 pages. PNG OCR uses a local English Tesseract installation. A supplied transcript works when extraction is unavailable. Scanned PDFs need an external transcript. Search uses keywords and a thirty-day expiry filter. Questions return extractive matches. Expiry reminders appear when the library is open. Shared codes operate on the same computer.
+
+## Operator interaction
+
+The reading room paginates numbered transcript lines. A lexical citation jumps to a line on that page and focuses it. Document responses that arrive after the user switches views cannot overwrite the active reader.

@@ -288,3 +288,21 @@ details form {
 html[lang="te"] #role[data-mode="demo"]::before {
   content: "నమూనా · ";
 }
+
+.library { display: grid; grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); gap: 2.5rem; }
+.library-index { padding-right: 1.25rem; border-right: 1px solid currentColor; }
+.library-index .panel, .reading-room .panel { box-shadow: none; border: 0; padding: 0; }
+.library-index .row { border: 0; padding: .4rem 0; }
+.reading-room h2 { font: 700 clamp(1.8rem, 4vw, 3rem)/1.1 Georgia, serif; }
+.source { padding: 1rem .5rem; margin: 1rem 0; list-style: none; max-height: 45vh; overflow: auto;
+  border-block: 1px solid currentColor; font: 1.03rem/1.55 Georgia, serif; }
+.source li div { display: grid; grid-template-columns: 4ch minmax(0, 1fr); white-space: pre-wrap; }
+.source li div:focus { outline: 2px solid currentColor; outline-offset: -2px; }
+.source .line-number { padding-right: .5rem; font: .8rem/2 monospace; text-align: right; user-select: none; }
+@media (max-width: 690px) {
+  .library { display: block; }
+  .library-index { border-right: 0; border-bottom: 1px solid currentColor; padding: 0 0 1rem; }
+  .reading-room { margin-top: 1.4rem; }
+}
+.source-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.source-controls [hidden] { display: none; }
