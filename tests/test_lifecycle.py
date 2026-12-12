@@ -10,8 +10,9 @@ from run import Vault
 class VaultLifecycleTests(unittest.TestCase):
     def test_wrong_key_and_expired_shares(self):
         with tempfile.TemporaryDirectory() as t:
-            folder = Path(t)
-            pw = folder / "test-key"
+            folder = Path(t) / "vault"
+            folder.mkdir()
+            pw = Path(t) / "test-key"
             pw.write_text("locally generated test phrase")
             options = SimpleNamespace(demo=False, key_file=pw)
             vault = Vault(folder, options)

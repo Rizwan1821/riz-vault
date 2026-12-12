@@ -62,3 +62,53 @@ class DesktopSessionTests(unittest.TestCase):
                 self.request(token, origin, host)
             self.assertEqual(err.exception.code, 403)
             err.exception.close()
+
+
+class RoleBoundary(unittest.TestCase):
+    def test_reader_cannot_manage_documents(self):
+        import io
+        import threading
+        from contextlib import redirect_stdout
+        from http.client import HTTPConnection
+        from http.server import ThreadingHTTPServer
+        from unittest.mock import patch
+        import localapp
+        from run import Vault, configure
+
+        ready, servers = threading.Event(), []
+        class Desktop(ThreadingHTTPServer):
+            def serve_forever(self):
+                servers.append(self)
+                ready.set()
+                super().serve_forever(0.03)
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(localapp, "ThreadingHTTPServer", Desktop), \
+                patch.object(sys, "argv", ["run.py", "--data", folder, "--demo"]), redirect_stdout(io.StringIO()) as log:
+            thread = threading.Thread(target=localapp.serve, args=(Vault, "riz-vault", configure))
+            thread.start()
+            self.assertTrue(ready.wait(8))
+            try:
+                keys = {v.split(":")[0]: v.split("#session=")[1] for v in log.getvalue().splitlines()}
+                def request(path, role, status, body=None):
+                    client = HTTPConnection("127.0.0.1", servers[0].server_port, timeout=5)
+                    try:
+                        client.request("GET" if body is None else "POST", path,
+                                       None if body is None else json.dumps(body),
+                                       {"Content-Type": "application/json", "X-Session": keys[role]})
+                        result = client.getresponse()
+                        self.assertEqual(result.status, status)
+                        return result.read()
+                    finally:
+                        client.close()
+                self.assertIn(b"Vault", request("/", "owner", 200))
+                request("/vault.sqlite", "reader", 404)
+                doc = json.loads(request("/api/state", "owner", 200, {}))["docs"][0]
+                for op in ("delete", "revoke", "share", "original"):
+                    request("/api/" + op, "reader", 403, {"id":doc["id"]})
+                request("/api/redeem", "reader", 400, {"code":"expired"})
+                request("/api/state", "reader", 400, [])
+                request("/api/edit", "owner", 200, {"id":doc["id"], "category":"Other", "name":"Reviewed"})
+                request("/api/delete", "owner", 200, {"id":doc["id"], "confirm":"Reviewed"})
+            finally:
+                servers[0].shutdown()
+                thread.join(5)

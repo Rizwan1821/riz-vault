@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+Added verified offline backup, restore and copy-based key rotation. Share codes issued before this upgrade must be reissued. Move any key file stored inside the vault outside it before starting. AI-assisted changes.
+
 ## v0.1.0
 
 Import a certificate, receipt or agreement, search its extracted text, and ask a question about one document. Each answer quotes matching lines from that document. A separate reader session can redeem a short-lived code for an excerpt the owner reviewed.
