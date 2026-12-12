@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -86,16 +87,36 @@ def derive(password, salt):
     )
 
 
+def key_file(path, folder):
+    if path.resolve().is_relative_to(folder.resolve()) or path.is_symlink() or not path.is_file():
+        raise ValueError("Keep a regular private key outside the vault.")
+    with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                           | getattr(os, "O_NONBLOCK", 0)), "r") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
+            raise ValueError("Use a single regular key file up to 64 KiB.")
+        password = stream.read(65537)
+    if len(password) > 65536:
+        raise ValueError("Oversized key file.")
+    return password.rstrip("\r\n")
+
+
 class Vault:
     roles = ("owner", "reader")
 
-    def __init__(self, folder, args):
+    def __init__(self, folder, args, *, passphrase=None):
         self.path = folder / "vault.sqlite"
-        if args.demo:
+        if self.path.is_symlink():
+            raise ValueError("Use a regular database.")
+        if passphrase is not None:
+            if args.demo or len(passphrase) < 12:
+                raise ValueError("Choose a personal passphrase of at least 12 characters.")
+            password = passphrase
+        elif args.demo:
             password = "Synthetic demonstration vault"
         else:
             password = (
-                args.key_file.read_text().rstrip("\r\n")
+                key_file(args.key_file, folder)
                 if args.key_file
                 else getpass.getpass("Vault passphrase: ")
             )
@@ -111,12 +132,16 @@ class Vault:
             db.executescript("""CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),salt BLOB,proof BLOB);
             CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, payload BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS shares(token TEXT PRIMARY KEY,doc TEXT REFERENCES docs(id) ON DELETE CASCADE,expires TEXT, body BLOB);""")
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM settings").fetchone()
+            if not row and db.execute("SELECT 1 FROM docs LIMIT 1").fetchone():
+                raise ValueError("Vault header missing. Use verified recovery.")
             salt = row["salt"] if row else os.urandom(16)
             self.cipher = AESGCM(derive(password, salt))
             if row:
                 try:
-                    self.open("header", row["proof"])
+                    if self.open("header", row["proof"]) != "vault/1":
+                        raise ValueError("Invalid vault header.")
                 except InvalidTag as error:
                     raise ValueError("Cannot unlock this vault.") from error
             else:
@@ -186,7 +211,11 @@ class Vault:
 
     def action(self, role, op, b):
         with database(self.path) as db:
+            # Serialize cross-process read/modify/write actions and revocation decisions.
+            if op in ("redeem", "import", "edit", "share", "delete", "revoke"):
+                db.execute("BEGIN IMMEDIATE")
             if op == "redeem":
+                require(role, "reader", "owner")
                 code = hashlib.sha256(
                     text(b.get("code"), "Share code", 180).encode()
                 ).hexdigest()
@@ -196,7 +225,14 @@ class Vault:
                 ).fetchone()
                 if not row:
                     raise ValueError("Share is invalid, expired or revoked.")
-                return self.open("share/" + code, row["body"])
+                try:
+                    grant = self.open("share/" + code, row["body"])
+                    if (grant.get("doc") != row["doc"] or grant["expires"] != row["expires"]
+                            or datetime.fromisoformat(grant["expires"]) <= datetime.now(timezone.utc)):
+                        raise ValueError
+                except (InvalidTag, KeyError, ValueError, TypeError, AttributeError):
+                    raise ValueError("Share is invalid, expired or revoked.") from None
+                return {"excerpt": grant["excerpt"], "expires": grant["expires"]}
             if op == "state" and role == "reader":
                 return {"role": role}
             require(role, "owner")
@@ -301,7 +337,7 @@ class Vault:
                         identity,
                         expiry,
                         self.seal(
-                            "share/" + key, {"excerpt": excerpt, "expires": expiry}
+                            "share/" + key, {"excerpt": excerpt, "expires": expiry, "doc": identity}
                         ),
                     ),
                 )

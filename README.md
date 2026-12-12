@@ -4,6 +4,8 @@ Read a document beside its catalogue. Ask a question and follow the matching quo
 
 ![Numbered source and a matching citation in the running reader](screenshots/desktop.png)
 
+[Back up, verify, restore or rotate your personal vault](docs/deployment.md#backup-and-update). Restores omit sharing grants. Earlier share codes need to be reissued after this upgrade.
+
 ## Verify a line, then review an excerpt
 
 Set up a Python 3.12 virtual environment and run:

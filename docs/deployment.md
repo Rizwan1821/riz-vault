@@ -20,9 +20,18 @@ The default store is under `~/.local/share/riz-vault/demo` or `~/.local/share/ri
 
 ## Backup and update
 
-Close the process with Ctrl+C. Back up the entire private data directory and any separately configured input/workspace directories that you need. Put backups on a separate protected device. Keep recovery credentials separately where applicable. Test restoration into a fresh directory before replacing working data.
+Close the vault and work from a private directory. Use a fresh destination each time. The commands prompt for passphrases, leaving them out of shell history. Replace the example paths with your own.
 
-Check out a new release in a separate directory, install its locked dependencies, and run the tests. Launch it with a copy of your data and a different port. Preserve the previous version and its matching backup for rollback. No paid service is needed to run the local workflow.
+```sh
+python recovery.py backup personal snapshot
+python recovery.py verify snapshot
+python recovery.py restore snapshot recovered
+python run.py --data recovered
+```
+
+Backups contain encrypted documents and an authenticated membership manifest. The command checks document identities, original file digests and the completed copy before publishing it. The restore excludes sharing grants. Compare restored records with your own originals. Keep the backup and its passphrase separate. A failed or interrupted copy is never a reason to delete the source. If a power failure leaves a staging or incomplete directory, keep it closed and retry with another destination.
+
+To change your personal passphrase, stop all launchers and run `python recovery.py rotate personal rotated`. Enter a different passphrase for the destination. Launch with `python run.py --data rotated` and verify the documents before switching your normal launcher. Rotation creates a new independent vault. Existing copies and sessions are unaffected. Revoke shares in the old vault and secure the old folder and backups. Keep the previous version available for rollback. Key files must be regular, singly linked, outside the vault and at most 64 KiB. Protect them with owner-only permissions.
 
 ## Troubleshooting
 

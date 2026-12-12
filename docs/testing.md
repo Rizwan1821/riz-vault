@@ -15,3 +15,5 @@ The desktop and mobile screenshots in this repository were captured from the run
 ## Further validation
 
 Measure text extraction quality on representative, consented documents and add indexed search for larger libraries. No independent user pilot, security audit or production deployment is claimed.
+
+Run the CI gate with coverage 7.18.0 using `python -m coverage run --branch -m unittest discover -s tests -v` and `python -m coverage report --include="run.py,recovery.py,localapp.py" --fail-under=80`. The tests check encrypted backup membership, key changes, failed publication, revoked grants, concurrent imports and the real HTTP reader boundary. Synthetic Unicode TXT fixtures cover exact decoding only. They do not measure OCR quality.
